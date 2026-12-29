@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>SiteDrop</title>
+<style>
+:root{--ground:#dfe7ea;--paper:#fbfcfc;--ink:#12303a;--soft:#4b6670;--line:#a9bcc3;--sign:#0b5c78;--sign-dark:#08475d;--go:#1c7a4c;--stop:#a8291c;--stop-bg:#f8e5e1}
+*,*::before,*::after{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--ground);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100vh}
+main{max-width:600px;margin:0 auto;padding:26px 28px 32px}
+h1,.big{font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;font-weight:600;font-stretch:semi-condensed;letter-spacing:-.01em;line-height:1.15}
+h1{font-size:30px;margin-bottom:22px;text-wrap:balance}
+label{display:block;font-weight:600;margin-bottom:5px}
+.hint{color:var(--soft);font-size:13.5px;margin-top:5px}
+.field{margin-bottom:20px}
+input{width:100%;height:42px;padding:0 12px;font:inherit;font-size:16px;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:4px}
+input.secret{-webkit-text-security:disc}
+input:focus-visible,button:focus-visible{outline:3px solid #f2b632;outline-offset:1px}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0}
+button{font:inherit;font-weight:600;height:42px;padding:0 16px;border-radius:4px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--sign)}
+button.main{background:var(--sign);border-color:var(--sign);color:#fff;height:50px;font-size:17px;width:100%}
+button.main:hover{background:var(--sign-dark)}
+button:disabled{opacity:.55;cursor:default}
+button.text{height:auto;padding:2px 0;border:0;background:none;color:var(--sign);text-decoration:underline;text-underline-offset:3px}
+.found{margin-top:8px;padding-left:12px;border-left:4px solid var(--go);font-size:14px}
+.found b{font-weight:600}
+.bad{border-left-color:var(--stop);color:var(--stop)}
+.box{background:var(--stop-bg);border-left:5px solid var(--stop);padding:14px 16px;margin-bottom:20px;white-space:pre-line;overflow-wrap:anywhere}
+.box.ask{background:#fdf3d8;border-left-color:#f2b632}
+.box pre{white-space:pre-wrap;font:12.5px/1.45 Consolas,"Cascadia Mono",monospace;margin-top:10px;max-height:190px;overflow:auto}
+.box .row{margin-top:12px;flex-wrap:wrap}
+/* The route: one line from this PC to the server that fills in as the deploy moves along it */
+#route{list-style:none;padding:0;margin:0 0 22px}
+#route li{position:relative;padding:0 0 24px 40px;color:var(--soft);min-height:48px}
+#route li:last-child{padding-bottom:0;min-height:26px}
+#route li::before{content:"";position:absolute;left:5px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--ground);border:4px solid var(--line);z-index:1}
+#route li::after{content:"";position:absolute;left:11px;top:12px;bottom:-12px;width:6px;background:var(--line)}
+#route li:last-child::after{display:none}
+#route .run{color:var(--ink);font-weight:600}
+#route .run::before{border-color:var(--sign);background:#fff}
+#route .done{color:var(--ink)}
+#route .done::before{border-color:var(--sign);background:var(--sign)}
+#route .done::after{background:var(--sign)}
+#route .err{color:var(--stop);font-weight:600}
+#route .err::before{border-color:var(--stop);background:var(--stop)}
+@media (prefers-reduced-motion:no-preference){#route .run::before{animation:p 1.3s ease-in-out infinite}@keyframes p{50%{box-shadow:0 0 0 7px #0b5c7833}}}
+.live{background:var(--sign);color:#fff;border-radius:8px;padding:20px 22px 22px;margin-bottom:22px}
+.live .big{font-size:25px;overflow-wrap:anywhere;margin:4px 0 16px;user-select:all}
+.live button{border-color:#fff}
+.dns{background:var(--paper);border-left:5px solid #f2b632;padding:14px 16px;margin-bottom:20px}
+.dns table{border-collapse:collapse;margin:10px 0;width:100%}
+.dns th,.dns td{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid var(--ground)}
+.dns th{font-weight:400;color:var(--soft);font-size:13.5px}
+.dns td{font-weight:600;user-select:all;overflow-wrap:anywhere}
+details{margin-top:22px}summary{cursor:pointer;color:var(--soft)}
+#log{background:#12303a;color:#dfe7ea;font:12px/1.5 Consolas,"Cascadia Mono",monospace;padding:12px;height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;border-radius:4px}
+</style>
+<main>
+<form id="form" autocomplete="off">
+  <h1>Put a website on your server</h1>
+  <div class="box" id="formErr" role="alert" hidden></div>
+  <div class="field">
+    <label for="folder">Website folder</label>
+    <div class="row"><input id="folder" spellcheck="false" placeholder="Choose or paste a folder"><button type="button" id="pick">Choose folder</button></div>
+    <div id="found" aria-live="polite"></div>
+  </div>
+  <div class="field">
+    <label for="host">Server IP</label>
+    <input id="host" spellcheck="false" placeholder="203.0.113.10">
+  </div>
+  <div class="field">
+    <label for="password">Root password</label>
+    <div class="row"><input id="password" class="secret" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"><button type="button" class="show" data-for="password">Show</button></div>
+    <p class="hint">From Hetzner's email when you created the server. SiteDrop doesn't save it.</p>
+  </div>
+  <div class="field" id="newField" hidden>
+    <label for="newPassword">New root password</label>
+    <div class="row"><input id="newPassword" type="text" spellcheck="false" autocomplete="off"><button type="button" id="copyPw">Copy</button></div>
+    <p class="hint">Save this somewhere safe before you continue. You need it for every later deploy.</p>
+  </div>
+  <div class="field">
+    <label for="domain">Domain (optional)</label>
+    <input id="domain" spellcheck="false" placeholder="example.com">
+    <p class="hint">Adds free HTTPS. Without a domain, the site opens at the server's IP.</p>
+  </div>
+  <button class="main" id="go">Deploy</button>
+</form>
+
+<section id="run" hidden>
+  <h1 id="runTitle" tabindex="-1"></h1>
+  <div class="live" id="live" hidden>Your site is online at<div class="big" id="url"></div><div class="row"><button id="open">Open site</button><button id="copyUrl">Copy address</button></div></div>
+  <div class="dns" id="dns" hidden><b id="dnsTitle"></b><table><tr><th>Type<th>Name<th>Value<tr><td id="dT"><td id="dN"><td id="dV"></table><p class="hint" id="dnsFound"></p></div>
+  <div id="notes"></div>
+  <div class="box" id="runErr" role="alert" hidden><span id="errText"></span><pre id="errOut" hidden></pre></div>
+  <ol id="route" aria-live="polite"></ol>
+  <button id="again" class="main" hidden></button>
+  <details><summary>Details</summary><div id="log"></div><button id="copyLog">Copy details</button></details>
+</section>
+</main>
+<script>
+const $=i=>document.getElementById(i),token=new URLSearchParams(location.search).get("t");
+const post=(p,b,o={})=>fetch("/api/"+p,{method:"POST",headers:{"X-Token":token,"Content-Type":"application/json"},body:JSON.stringify(b||{}),...o});
+const api=async(p,b)=>(await post(p,b)).json();
+(async()=>{for(;;){try{const r=await post("alive");const rd=r.body.getReader();while(!(await rd.read()).done);}catch{}await new Promise(r=>setTimeout(r,1000))}})();
+let site=null,trust=false,seq=0,busy=false,lastUrl="",pwNext=false;
+
+async function inspect(){
+  const f=$("folder").value.trim(),n=++seq,el=$("found");site=null;
+  if(!f){el.className="";el.textContent="";return}
+  const r=await api("inspect",{folder:f});if(n!==seq)return;
+  el.className="found"+(r.error?" bad":"");el.textContent="";
+  if(r.error){el.textContent=r.error;return}
+  site=r.site;const b=document.createElement("b");b.textContent=site.label;
+  el.append(b,`, ${site.files.toLocaleString()} ${site.files===1?"file":"files"}, ${r.size}`);
+  for(const t of site.notes){const d=document.createElement("div");d.textContent=t;el.append(d)}
+}
+let tm;$("folder").oninput=()=>{clearTimeout(tm);tm=setTimeout(inspect,350)};
+$("pick").onclick=async()=>{$("pick").disabled=true;try{const r=await api("pick");if(r.error)formErr(r.error);if(r.folder){$("folder").value=r.folder;inspect()}}finally{$("pick").disabled=false}};
+document.querySelectorAll(".show").forEach(b=>b.onclick=()=>{const h=$(b.dataset.for).classList.toggle("secret");b.textContent=h?"Show":"Hide"});
+async function copy(btn,text){const t=btn.textContent;try{await navigator.clipboard.writeText(text)}catch{const a=document.createElement("textarea");a.value=text;document.body.append(a);a.select();document.execCommand("copy");a.remove()}btn.textContent="Copied";setTimeout(()=>btn.textContent=t,1400)}
+$("copyPw").onclick=e=>copy(e.target,$("newPassword").value);
+$("copyUrl").onclick=e=>copy(e.target,lastUrl);
+$("copyLog").onclick=e=>copy(e.target,$("log").textContent);
+$("open").onclick=()=>api("open",{url:lastUrl});
+function genPw(){const c="abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";const o=[];while(o.length<20){const v=crypto.getRandomValues(new Uint8Array(1))[0];if(v<c.length*4)o.push(c[v%c.length])}return o.join("")}
+function formErr(t,btn,fn){const e=$("formErr");e.classList.remove("ask");e.textContent=t||"";e.hidden=!t;if(btn){const r=document.createElement("div");r.className="row";const b=document.createElement("button");b.type="button";b.textContent=btn;b.onclick=fn;r.append(b);e.append(r)}if(t)scrollTo(0,0)}
+function show(run){$("form").hidden=run;$("run").hidden=!run;scrollTo(0,0)}
+
+const steps=[["connect","Connect to the server"],["prepare","Prepare the server"],["upload","Upload the site"],["build","Install and build the app"],["publish","Put the site online"],["verify","Check that visitors can reach it"]];
+function setStep(id,state,text){const li=$("s-"+id);if(!li)return;if(state)li.className=state;if(text)li.textContent=li.dataset.t=text}
+function log(t){const l=$("log"),b=l.scrollTop+l.clientHeight>l.scrollHeight-30;l.append(t+"\n");if(b)l.scrollTop=l.scrollHeight}
+
+$("form").onsubmit=e=>{e.preventDefault();deploy()};
+async function deploy(){
+  if(busy)return;formErr("");clearTimeout(tm);await inspect();
+  if(!site){$("folder").focus();return formErr($("folder").value.trim()?"Fix the website folder first.":"Choose the folder that contains your website.")}
+  let host=$("host").value.trim(),dom=$("domain").value.trim();
+  if(!host){$("host").focus();return formErr("Enter the server's IP address.")}
+  if(!$("password").value.trim()){$("password").focus();return formErr("Enter the server's root password.")}
+  if(dom){try{dom=new URL(dom.includes("://")?dom:"http://"+dom).hostname}catch{$("domain").focus();return formErr("That domain isn't valid. Enter it like example.com, or leave it empty.")}}
+  busy=true;const q={host,password:$("password").value,folder:$("folder").value,domain:dom,trustNewKey:trust};
+  if(pwNext)q.newPassword=$("newPassword").value;trust=false;
+  $("route").textContent="";$("log").textContent="";$("notes").textContent="";
+  for(const i of["live","dns","runErr","errOut","again"])$(i).hidden=true;
+  for(const[id,t]of steps){if(id==="build"&&site.kind!=="node")continue;const li=document.createElement("li");li.id="s-"+id;li.textContent=t;$("route").append(li)}
+  $("runTitle").textContent="Deploying to "+host;show(true);$("runTitle").focus();
+  let end=null;
+  try{
+    const r=await post("deploy",q);if(!r.ok)throw new Error(await r.text());
+    const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
+    for(;;){const{value,done}=await rd.read();if(done)break;buf+=value;let i;
+      while((i=buf.indexOf("\n"))>=0){const ev=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);
+        if(ev.t==="log")log(ev.text);
+        else if(ev.t==="step")setStep(ev.id,ev.state,ev.text);
+        else if(ev.t==="progress"){const li=$("s-"+ev.id);li.textContent=`${li.dataset.t} (${ev.pct||0}%)`}
+        else if(ev.t==="password_changed"){$("password").value=$("newPassword").value;$("newPassword").value="";$("newField").hidden=true;pwNext=false}
+        else end=ev}}
+    if(!end)end={t:"error",code:"app",text:"SiteDrop stopped before the deploy finished. Deploy again."};
+  }catch(x){end={t:"error",code:"app",text:"SiteDrop stopped working. Close this window and open SiteDrop again.\n\n"+x.message}}
+  busy=false;finish(end,host);
+}
+function finish(ev,host){
+  const a=$("again");
+  if(ev.t==="done"){
+    $("runTitle").textContent="Deployed to "+host;
+    lastUrl=ev.url;$("url").textContent=ev.url.replace(/\/$/,"");$("live").hidden=false;
+    if(ev.dns){const d=ev.dns;$("dnsTitle").textContent=`Point ${d.domain} at this server to finish`;$("dT").textContent=d.type;$("dN").textContent=d.domain;$("dV").textContent=d.ip;
+      $("dnsFound").textContent=(d.found?`It currently points to ${d.found}. Replace that with the record above. `:"")+"Add this DNS record where you bought the domain. HTTPS turns on by itself once it takes effect, and you don't need to deploy again.";$("dns").hidden=false}
+    for(const t of ev.notes||[]){const p=document.createElement("div");p.className="dns";p.textContent=t;$("notes").append(p)}
+    a.textContent="Deploy again";a.hidden=false;a.onclick=()=>{show(false);inspect()};return}
+  if(["input","folder","auth","unreachable","password_expired","password_change","hostkey_changed"].includes(ev.code)){
+    show(false);
+    if(ev.code==="password_expired"||ev.code==="password_change"){$("newField").hidden=false;pwNext=true;if(!$("newPassword").value)$("newPassword").value=genPw();
+      formErr(ev.code==="password_expired"?ev.text+" A strong one is filled in below. Save it, then choose Deploy.":ev.text);$("formErr").classList.toggle("ask",ev.code==="password_expired");$("copyPw").focus()}
+    else if(ev.code==="hostkey_changed")formErr(ev.text,"I rebuilt this server, connect",()=>{trust=true;deploy()});
+    else{formErr(ev.text);if(ev.code==="auth")$("password").focus()}
+    return}
+  document.querySelectorAll("#route .run").forEach(l=>l.className="err");
+  $("runTitle").textContent="The deploy stopped";
+  const[t,...o]=ev.text.split("\n\n");$("errText").textContent=t;$("errOut").textContent=o.join("\n\n");$("errOut").hidden=!o.length;$("runErr").hidden=false;
+  a.textContent="Back";a.hidden=false;a.onclick=()=>{show(false);inspect()};
+}
+api("config").then(c=>{$("host").value=c.host;$("folder").value=c.folder;$("domain").value=c.domain;if(c.folder)inspect()});
+</script>
